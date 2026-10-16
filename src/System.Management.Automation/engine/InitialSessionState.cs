@@ -1633,13 +1633,13 @@ namespace System.Management.Automation.Runspaces
         {
             InitialSessionState ss = new InitialSessionState();
 
-            ss.Variables.Add(this.Variables.Clone());
-            ss.EnvironmentVariables.Add(this.EnvironmentVariables.Clone());
-            ss.Commands.Add(this.Commands.Clone());
-            ss.Assemblies.Add(this.Assemblies.Clone());
-            ss.Providers.Add(this.Providers.Clone());
-            ss.Types.Add(this.Types.Clone());
-            ss.Formats.Add(this.Formats.Clone());
+            ss._variables = this.Variables.Clone();
+            ss._environmentVariables = this.EnvironmentVariables.Clone();
+            ss._commands = this.Commands.Clone();
+            ss._assemblies = this.Assemblies.Clone();
+            ss._providers = this.Providers.Clone();
+            ss._types = this.Types.Clone();
+            ss._formats = this.Formats.Clone();
 
             foreach (string startupScript in this.StartupScripts)
             {
