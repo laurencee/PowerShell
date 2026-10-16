@@ -228,3 +228,82 @@ Describe "Command Discovery tests" -Tags "CI" {
         }
     }
 }
+
+Describe "Module command discovery with analysis caches" -Tags 'CI' {
+    BeforeAll {
+        $moduleRoot = Join-Path $TestDrive 'CacheModules'
+        $moduleDirectory = Join-Path $moduleRoot 'AnalysisCacheTest'
+        New-Item -ItemType Directory -Path $moduleDirectory -Force > $null
+        Set-Content -LiteralPath (Join-Path $moduleDirectory 'AnalysisCacheTest.psm1') -Value "function Test-AnalysisCacheCommand { 'cache-ready' }"
+        # Empty version-1 cache: signature, version byte, then the zero entry count.
+        [byte[]]$emptyCache = [System.Text.Encoding]::ASCII.GetBytes('PSMODULECACHE') + [byte[]]@(1, 0, 0, 0, 0)
+        $executable = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+        $command = {
+            $ErrorActionPreference = 'Stop'
+            try {
+                $command = Get-Command Test-AnalysisCacheCommand -ErrorAction Stop
+                if ($command.ModuleName -ne 'AnalysisCacheTest' -or (Test-AnalysisCacheCommand) -cne 'cache-ready') {
+                    throw 'Module command discovery returned an unexpected result.'
+                }
+            }
+            catch {
+                [Console]::Error.WriteLine($_.Exception.ToString())
+                exit 1
+            }
+        }.ToString()
+        $encodedCommand = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($command))
+    }
+
+    It "Discovers module commands when the cache is <state>" -TestCases @(
+        @{ state = 'missing' },
+        @{ state = 'valid' },
+        @{ state = 'invalid signature' },
+        @{ state = 'truncated' },
+        @{ state = 'locked' }
+    ) {
+        param($state)
+
+        $cachePath = Join-Path $TestDrive ('cache-' + $state.Replace(' ', '-'))
+        if ($state -eq 'valid' -or $state -eq 'locked') {
+            [System.IO.File]::WriteAllBytes($cachePath, $emptyCache)
+        }
+        elseif ($state -eq 'invalid signature') {
+            [System.IO.File]::WriteAllBytes($cachePath, [byte[]]::new($emptyCache.Length))
+        }
+        elseif ($state -eq 'truncated') {
+            [System.IO.File]::WriteAllBytes($cachePath, [byte[]]@(0))
+        }
+
+        $cacheStream = $null
+        $process = $null
+        try {
+            if ($state -eq 'locked') {
+                $cacheStream = [System.IO.File]::Open($cachePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            }
+
+            $info = [System.Diagnostics.ProcessStartInfo]::new($executable)
+            $info.UseShellExecute = $false
+            $info.CreateNoWindow = $true
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.Environment['PSModuleAnalysisCachePath'] = $cachePath
+            $info.Environment['PSModulePath'] = $moduleRoot
+            foreach ($argument in @('-NoProfile', '-NoLogo', '-NonInteractive', '-EncodedCommand', $encodedCommand)) {
+                $info.ArgumentList.Add($argument)
+            }
+
+            $process = [System.Diagnostics.Process]::Start($info)
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            $process.WaitForExit()
+
+            $process.ExitCode | Should -Be 0
+            $stderr.GetAwaiter().GetResult() | Should -BeNullOrEmpty
+            $stdout.GetAwaiter().GetResult() | Should -BeNullOrEmpty
+        }
+        finally {
+            if ($null -ne $process) { $process.Dispose() }
+            if ($null -ne $cacheStream) { $cacheStream.Dispose() }
+        }
+    }
+}

@@ -1045,10 +1045,12 @@ namespace System.Management.Automation
             {
                 try
                 {
-                    if (File.Exists(s_cacheStoreLocation))
+                    if (!File.Exists(s_cacheStoreLocation))
                     {
-                        return Deserialize(s_cacheStoreLocation);
+                        break;
                     }
+
+                    return Deserialize(s_cacheStoreLocation);
                 }
                 catch (Exception e)
                 {
@@ -1064,7 +1066,11 @@ namespace System.Management.Automation
                 }
 
                 retryCount -= 1;
-                Thread.Sleep(25); // Sleep a bit to give time for another process to finish writing the cache
+                if (retryCount > 0)
+                {
+                    // Allow an existing cache writer to finish before the next attempt.
+                    Thread.Sleep(25);
+                }
             } while (retryCount > 0);
 
             return new AnalysisCacheData
