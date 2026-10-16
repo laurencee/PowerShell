@@ -343,6 +343,8 @@ namespace Microsoft.PowerShell
             }
         }
 
+        internal static bool ShowVersion => s_cpp.ShowVersion;
+
         internal static void ParseCommandLine(string[] args)
         {
             s_cpp.Parse(args);
