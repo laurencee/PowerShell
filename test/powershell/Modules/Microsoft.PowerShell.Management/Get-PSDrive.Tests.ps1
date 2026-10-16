@@ -58,11 +58,26 @@ Describe "Get-PSDrive" -Tags "CI" {
     }
 }
 
-Describe "Temp: drive" -Tag Feature {
+Describe "Temp: drive" -Tag CI {
     It "TEMP: drive exists" {
         $res = Get-PSDrive Temp
         $res.Name | Should -BeExactly "Temp"
         $res.Root | Should -BeExactly ([System.IO.Path]::GetTempPath())
+    }
+
+    It "TEMP: drive is initialized in a new runspace" {
+        $ps = [PowerShell]::Create()
+        try {
+            $res = $ps.AddCommand('Get-PSDrive').AddParameter('Name', 'Temp').Invoke()
+
+            $ps.HadErrors | Should -BeFalse
+            $res.Count | Should -Be 1
+            $res[0].Name | Should -BeExactly "Temp"
+            $res[0].Root | Should -BeExactly ([System.IO.Path]::GetTempPath())
+        }
+        finally {
+            $ps.Dispose()
+        }
     }
 }
 

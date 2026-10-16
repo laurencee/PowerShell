@@ -747,96 +747,33 @@ namespace Microsoft.PowerShell.Commands
         }
 
         /// <summary>
-        /// Return the UNC path for a given network drive
-        /// using the Windows API.
+        /// Tries to get the optional display path of a network drive or substituted network path.
         /// </summary>
-        /// <param name="driveName"></param>
-        /// <returns></returns>
-        internal static string GetUNCForNetworkDrive(string driveName)
-        {
-#if UNIX
-            return driveName;
-#else
-            string uncPath = null;
-            if (!string.IsNullOrEmpty(driveName) && driveName.Length == 1)
-            {
-                int errorCode = Interop.Windows.GetUNCForNetworkDrive(driveName[0], out uncPath);
-
-                if (errorCode != Interop.Windows.ERROR_SUCCESS)
-                {
-                    throw new System.ComponentModel.Win32Exception(errorCode);
-                }
-            }
-
-            return uncPath;
-#endif
-        }
-
-        /// <summary>
-        /// Get the substituted path of a NetWork type MS-DOS device that is created by 'subst' command.
-        /// When a MS-DOS device is of NetWork type, it could be:
-        ///   1. Substitute a path in a drive that maps to a network location. For example:
-        ///         net use z: \\scratch2\scratch\
-        ///         subst y: z:\abc\
-        ///   2. Substitute a network location directly. For example:
-        ///         subst y: \\scratch2\scratch\
-        /// </summary>
-        /// <param name="driveName"></param>
-        /// <returns></returns>
-        internal static string GetSubstitutedPathForNetworkDosDevice(string driveName)
-        {
-#if UNIX
-            throw new PlatformNotSupportedException();
-        }
-#else
-            return WinGetSubstitutedPathForNetworkDosDevice(driveName);
-        }
-
-        private static string WinGetSubstitutedPathForNetworkDosDevice(string driveName)
-        {
-            string associatedPath = null;
-            if (!string.IsNullOrEmpty(driveName) && driveName.Length == 1)
-            {
-                associatedPath = Interop.Windows.GetDosDeviceForNetworkPath(driveName[0]);
-            }
-
-            return associatedPath;
-        }
-#endif
-
-        /// <summary>
-        /// Get the root path for a network drive or MS-DOS device.
-        /// </summary>
-        /// <param name="driveInfo"></param>
-        /// <returns></returns>
-        internal static string GetRootPathForNetworkDriveOrDosDevice(DriveInfo driveInfo)
+        /// <param name="driveInfo">The network drive to inspect.</param>
+        /// <param name="displayRoot">The display path when available; otherwise, null.</param>
+        /// <returns>True when the display path is available; otherwise, false.</returns>
+        internal static bool TryGetNetworkDriveDisplayRoot(DriveInfo driveInfo, out string displayRoot)
         {
             Dbg.Diagnostics.Assert(driveInfo.DriveType == DriveType.Network, "Caller should make sure it is a network drive.");
 
-            string driveName = driveInfo.Name.Substring(0, 1);
-            string rootPath = null;
-
-            try
+#if UNIX
+            displayRoot = driveInfo.Name.Substring(0, 1);
+            return true;
+#else
+            char driveName = driveInfo.Name[0];
+            int errorCode = Interop.Windows.GetUNCForNetworkDrive(driveName, out displayRoot);
+            if (errorCode == Interop.Windows.ERROR_SUCCESS)
             {
-                rootPath = GetUNCForNetworkDrive(driveName);
-            }
-            catch (Win32Exception)
-            {
-                if (driveInfo.IsReady)
-                {
-                    // The drive is ready but we failed to find the UNC path based on the drive name.
-                    // In this case, it's possibly a MS-DOS device created by 'subst' command that
-                    //  - substitutes a network location directly, or
-                    //  - substitutes a path in a drive that maps to a network location
-                    rootPath = GetSubstitutedPathForNetworkDosDevice(driveName);
-                }
-                else
-                {
-                    throw;
-                }
+                return true;
             }
 
-            return rootPath;
+            if (!driveInfo.IsReady)
+            {
+                return false;
+            }
+
+            return Interop.Windows.TryGetDosDeviceForNetworkPath(driveName, out displayRoot);
+#endif
         }
 
         /// <summary>
@@ -902,7 +839,7 @@ namespace Microsoft.PowerShell.Commands
 #if UNIX
                             continue;
 #else
-                            displayRoot = GetRootPathForNetworkDriveOrDosDevice(newDrive);
+                            TryGetNetworkDriveDisplayRoot(newDrive, out displayRoot);
 #endif
                         }
 

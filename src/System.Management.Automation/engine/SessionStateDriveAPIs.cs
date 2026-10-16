@@ -3,7 +3,6 @@
 
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Management.Automation.Provider;
@@ -651,19 +650,11 @@ namespace System.Management.Automation
                     }
                     catch (UnauthorizedAccessException) { }
 
-                    // Get the actual root path for Network type drives
+                    // The network path is optional display information.
                     if (systemDriveInfo.DriveType == DriveType.Network)
                     {
-                        try
-                        {
-                            displayRoot = Microsoft.PowerShell.Commands.FileSystemProvider
-                                            .GetRootPathForNetworkDriveOrDosDevice(systemDriveInfo);
-                        }
-                        // We want to get root path of the network drive as extra information to display to the user.
-                        // It's okay we failed to get the root path for some reason. We don't want to throw exception
-                        // here as it would break the current behavior.
-                        catch (Win32Exception) { }
-                        catch (InvalidOperationException) { }
+                        Microsoft.PowerShell.Commands.FileSystemProvider
+                            .TryGetNetworkDriveDisplayRoot(systemDriveInfo, out displayRoot);
                     }
 
                     PSDriveInfo newPSDriveInfo =

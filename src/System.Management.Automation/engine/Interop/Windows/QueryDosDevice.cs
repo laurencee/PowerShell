@@ -5,7 +5,7 @@
 
 using System;
 using System.Buffers;
-using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Management.Automation;
 using System.Runtime.InteropServices;
 
@@ -16,8 +16,10 @@ internal static partial class Interop
         [LibraryImport(PinvokeDllNames.QueryDosDeviceDllName, EntryPoint = "QueryDosDeviceW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
         internal static partial int QueryDosDevice(Span<char> lpDeviceName, Span<char> lpTargetPath, uint ucchMax);
 
-        internal static string GetDosDeviceForNetworkPath(char deviceName)
+        internal static bool TryGetDosDeviceForNetworkPath(char deviceName, [NotNullWhen(true)] out string? networkPath)
         {
+            networkPath = null;
+
             // By default buffer size is set to 300 which would generally be sufficient in most of the cases.
             const int StartLength =
 #if DEBUG
@@ -81,10 +83,11 @@ internal static partial class Interop
                             // }
                             else
                             {
-                                throw new Exception("GetDosDeviceForNetworkPath() can be called only if PSDrive.DriveType == DriveType.Network.");
+                                throw new Exception("TryGetDosDeviceForNetworkPath() can be called only if PSDrive.DriveType == DriveType.Network.");
                             }
 
-                            return res.ToString();
+                            networkPath = res.ToString();
+                            return true;
                         }
                         else
                         {
@@ -93,7 +96,8 @@ internal static partial class Interop
                             // The drive name is not a substed path, then we return the root path of the drive
                             // "C:\0" -> "C:\\"
                             fullDeviceName[^1] = '\\';
-                            return fullDeviceName.ToString();
+                            networkPath = fullDeviceName.ToString();
+                            return true;
                         }
                     }
 
@@ -101,7 +105,7 @@ internal static partial class Interop
                     int errorCode = Marshal.GetLastPInvokeError();
                     if (errorCode != ERROR_INSUFFICIENT_BUFFER)
                     {
-                        throw new Win32Exception((int)errorCode);
+                        return false;
                     }
 
                     char[]? toReturn = rentedArray;

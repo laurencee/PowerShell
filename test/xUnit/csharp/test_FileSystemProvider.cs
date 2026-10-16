@@ -88,6 +88,38 @@ namespace PSTests.Parallel
             }
         }
 
+#if !UNIX
+        [SkippableFact]
+        public void TestNetworkDosDeviceLookupReturnsFalseForMissingDrive()
+        {
+            var usedDriveLetters = new HashSet<char>();
+
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                usedDriveLetters.Add(drive.Name[0]);
+            }
+
+            const char noDriveLetter = '\0';
+            char unusedDrive = noDriveLetter;
+
+            for (char drive = 'A'; drive <= 'Z'; drive++)
+            {
+                if (!usedDriveLetters.Contains(drive))
+                {
+                    unusedDrive = drive;
+                    break;
+                }
+            }
+
+            Skip.If(unusedDrive == noDriveLetter, "All drive letters are in use.");
+
+            bool found = Interop.Windows.TryGetDosDeviceForNetworkPath(unusedDrive, out string networkPath);
+
+            Assert.False(found);
+            Assert.Null(networkPath);
+        }
+#endif
+
         [Fact]
         public void TestGetHelpMaml()
         {
