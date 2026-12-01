@@ -135,24 +135,9 @@ namespace Microsoft.PowerShell
                 Environment.SetEnvironmentVariable("PATH", psExeHome + path);
             }
 
-            try
+            if (!s_consoleProfileStarted)
             {
-                string profileDir = Platform.CacheDirectory;
-                if (!string.IsNullOrEmpty(profileDir))
-                {
-#if !UNIX
-                    if (!Directory.Exists(profileDir))
-                    {
-                        Directory.CreateDirectory(profileDir);
-                    }
-#endif
-                    ProfileOptimization.SetProfileRoot(profileDir);
-                }
-            }
-            catch
-            {
-                // It's safe to ignore errors, the guarded code is just there to try and
-                // improve startup performance.
+                TrySetProfileRoot();
             }
 
             Thread.CurrentThread.Name = "ConsoleHost main thread";
@@ -308,13 +293,9 @@ namespace Microsoft.PowerShell
                     throw hostException;
                 }
 
-                if (IsInteractiveStartup())
+                if (!s_consoleProfileStarted)
                 {
-                    ProfileOptimization.StartProfile("StartupProfileData-Interactive");
-                }
-                else
-                {
-                    ProfileOptimization.StartProfile("StartupProfileData-NonInteractive");
+                    ProfileOptimization.StartProfile(GetConsoleProfileName());
                 }
 
                 s_theConsoleHost.BindBreakHandler();
@@ -352,6 +333,7 @@ namespace Microsoft.PowerShell
         internal static void ParseCommandLine(string[] args)
         {
             s_cpp.Parse(args);
+            StartConsoleProfileOptimization();
 
 #if !UNIX
             if (s_cpp.WindowStyle.HasValue)
@@ -372,6 +354,65 @@ namespace Microsoft.PowerShell
         }
 
         private static readonly CommandLineParameterParser s_cpp = new CommandLineParameterParser();
+
+        private static bool s_consoleProfileStarted;
+
+        /// <summary>
+        /// Starts multicore JIT for normal console startup as soon as the command line is parsed, so that the profile
+        /// also covers reading configuration and policy and creating the initial session state.
+        /// Server modes and aborted startup ('-Help' or command line errors) keep starting their profiles in <see cref="Start"/>;
+        /// '-Version' starts none.
+        /// </summary>
+        private static void StartConsoleProfileOptimization()
+        {
+            bool isServerMode = s_cpp.ServerMode || s_cpp.SSHServerMode || s_cpp.NamedPipeServerMode || s_cpp.SocketServerMode;
+#if !UNIX
+            isServerMode |= s_cpp.V2SocketServerMode;
+#endif
+            if (isServerMode || s_cpp.ShowVersion || s_cpp.AbortStartup || !TrySetProfileRoot())
+            {
+                return;
+            }
+
+            ProfileOptimization.StartProfile(GetConsoleProfileName());
+            s_consoleProfileStarted = true;
+        }
+
+        /// <summary>
+        /// Points multicore JIT at the cache directory, creating it on Windows; returns false when it cannot be used.
+        /// </summary>
+        private static bool TrySetProfileRoot()
+        {
+            try
+            {
+                string profileDir = Platform.CacheDirectory;
+                if (string.IsNullOrEmpty(profileDir))
+                {
+                    return false;
+                }
+
+#if !UNIX
+                if (!Directory.Exists(profileDir))
+                {
+                    Directory.CreateDirectory(profileDir);
+                }
+#endif
+
+                ProfileOptimization.SetProfileRoot(profileDir);
+                return true;
+            }
+            catch
+            {
+                // It's safe to ignore errors, the guarded code is just there to try and
+                // improve startup performance.
+                return false;
+            }
+        }
+
+        private static string GetConsoleProfileName()
+        {
+            return IsInteractiveStartup() ? "StartupProfileData-Interactive" : "StartupProfileData-NonInteractive";
+        }
 
         private static string GetPSExecutableHome()
         {
