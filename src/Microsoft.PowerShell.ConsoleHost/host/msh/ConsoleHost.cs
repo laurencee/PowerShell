@@ -215,7 +215,7 @@ namespace Microsoft.PowerShell
                 if (s_cpp.ServerMode)
                 {
                     ApplicationInsightsTelemetry.SendPSCoreStartupTelemetry("ServerMode", s_cpp.ParametersUsedAsDouble);
-                    ProfileOptimization.StartProfile("StartupProfileData-ServerMode");
+                    ProfileOptimization.StartProfile(GetStartupProfileName("ServerMode"));
                     StdIOProcessMediator.Run(
                         initialCommand: s_cpp.InitialCommand,
                         workingDirectory: s_cpp.WorkingDirectory,
@@ -228,7 +228,7 @@ namespace Microsoft.PowerShell
                 if (s_cpp.SSHServerMode)
                 {
                     ApplicationInsightsTelemetry.SendPSCoreStartupTelemetry("SSHServer", s_cpp.ParametersUsedAsDouble);
-                    ProfileOptimization.StartProfile("StartupProfileData-SSHServerMode");
+                    ProfileOptimization.StartProfile(GetStartupProfileName("SSHServerMode"));
                     StdIOProcessMediator.Run(
                         initialCommand: s_cpp.InitialCommand,
                         workingDirectory: null,
@@ -241,7 +241,7 @@ namespace Microsoft.PowerShell
                 if (s_cpp.NamedPipeServerMode)
                 {
                     ApplicationInsightsTelemetry.SendPSCoreStartupTelemetry("NamedPipe", s_cpp.ParametersUsedAsDouble);
-                    ProfileOptimization.StartProfile("StartupProfileData-NamedPipeServerMode");
+                    ProfileOptimization.StartProfile(GetStartupProfileName("NamedPipeServerMode"));
                     RemoteSessionNamedPipeServer.RunServerMode(
                         configurationName: s_cpp.ConfigurationName);
                     return ExitCodeSuccess;
@@ -265,7 +265,7 @@ namespace Microsoft.PowerShell
                     }
 
                     ApplicationInsightsTelemetry.SendPSCoreStartupTelemetry("V2SocketServerMode", s_cpp.ParametersUsedAsDouble);
-                    ProfileOptimization.StartProfile("StartupProfileData-V2SocketServerMode");
+                    ProfileOptimization.StartProfile(GetStartupProfileName("V2SocketServerMode"));
                     HyperVSocketMediator.Run(
                         initialCommand: s_cpp.InitialCommand,
                         configurationName: s_cpp.ConfigurationName,
@@ -279,7 +279,7 @@ namespace Microsoft.PowerShell
                 if (s_cpp.SocketServerMode)
                 {
                     ApplicationInsightsTelemetry.SendPSCoreStartupTelemetry("SocketServerMode", s_cpp.ParametersUsedAsDouble);
-                    ProfileOptimization.StartProfile("StartupProfileData-SocketServerMode");
+                    ProfileOptimization.StartProfile(GetStartupProfileName("SocketServerMode"));
                     HyperVSocketMediator.Run(
                         initialCommand: s_cpp.InitialCommand,
                         configurationName: s_cpp.ConfigurationName);
@@ -411,7 +411,18 @@ namespace Microsoft.PowerShell
 
         private static string GetConsoleProfileName()
         {
-            return IsInteractiveStartup() ? "StartupProfileData-Interactive" : "StartupProfileData-NonInteractive";
+            return GetStartupProfileName(IsInteractiveStartup() ? "Interactive" : "NonInteractive");
+        }
+
+        /// <summary>
+        /// Gets the multicore JIT profile name for a startup mode.
+        /// The name carries a hash of the application base, as the module analysis cache name does: a profile recorded
+        /// by another build of pwsh does not match this build's assemblies, so sharing one file makes each install replace
+        /// the other's profile and start without its benefit.
+        /// </summary>
+        private static string GetStartupProfileName(string mode)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"StartupProfileData-{mode}-{CRC32Hash.ComputeHash(Utils.DefaultPowerShellAppBase)}");
         }
 
         private static string GetPSExecutableHome()

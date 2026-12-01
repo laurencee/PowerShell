@@ -5,6 +5,12 @@ Describe "Configuration file locations" -tags "CI","Slow" {
     BeforeAll {
         $powershell = Join-Path -Path $PSHOME -ChildPath "pwsh"
         $profileName = "Microsoft.PowerShell_profile.ps1"
+
+        # The startup profile name carries a hash of the application base, so each copy of pwsh keeps its own profile.
+        $crc32Hash = [psobject].Assembly.GetType('System.Management.Automation.CRC32Hash')
+        $computeHash = $crc32Hash.GetMethod('ComputeHash', [System.Reflection.BindingFlags] 'Static, NonPublic', $null, [type[]] @([string]), $null)
+        $appBaseHash = $computeHash.Invoke($null, @([System.IO.Path]::GetDirectoryName([psobject].Assembly.Location)))
+        $profileDataName = "StartupProfileData-NonInteractive-$appBaseHash"
     }
 
     Context "Default configuration file locations" {
@@ -17,12 +23,12 @@ Describe "Configuration file locations" -tags "CI","Slow" {
                 {
                     $ProductName =  "PowerShell"
                 }
-                $expectedCache    = [IO.Path]::Combine($env:LOCALAPPDATA, "Microsoft", "Windows", "PowerShell", "StartupProfileData-NonInteractive")
+                $expectedCache    = [IO.Path]::Combine($env:LOCALAPPDATA, "Microsoft", "Windows", "PowerShell", $profileDataName)
                 $expectedModule   = [IO.Path]::Combine($env:USERPROFILE, "Documents", $ProductName, "Modules")
                 $expectedProfile  = [io.path]::Combine($env:USERPROFILE, "Documents", $ProductName, $profileName)
                 $expectedReadline = [IO.Path]::Combine($env:AppData, "Microsoft", "Windows", "PowerShell", "PSReadline", "ConsoleHost_history.txt")
             } else {
-                $expectedCache    = [IO.Path]::Combine($env:HOME, ".cache", "powershell", "StartupProfileData-NonInteractive")
+                $expectedCache    = [IO.Path]::Combine($env:HOME, ".cache", "powershell", $profileDataName)
                 $expectedModule   = [IO.Path]::Combine($env:HOME, ".local", "share", "powershell", "Modules")
                 $expectedProfile  = [io.path]::Combine($env:HOME,".config","powershell",$profileName)
                 $expectedReadline = [IO.Path]::Combine($env:HOME, ".local", "share", "powershell", "PSReadLine", "ConsoleHost_history.txt")
@@ -110,7 +116,7 @@ Describe "Configuration file locations" -tags "CI","Slow" {
         # This feature (and thus test) has been disabled because of the AssemblyLoadContext scenario
         It -Skip "JIT cache should respect XDG_CACHE_HOME" {
             $env:XDG_CACHE_HOME = $TestDrive
-            $expected = [IO.Path]::Combine($TestDrive, "powershell", "StartupProfileData-NonInteractive")
+            $expected = [IO.Path]::Combine($TestDrive, "powershell", $profileDataName)
             Remove-Item -ErrorAction SilentlyContinue $expected
             & $powershell -noprofile { exit }
             $expected | Should -Exist

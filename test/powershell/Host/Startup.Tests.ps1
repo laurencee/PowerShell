@@ -76,10 +76,16 @@ Describe "Validate start of console host" -Tag CI {
             )
         }
 
+        # The startup profile name carries a hash of the application base, so each copy of pwsh keeps its own profile.
+        $crc32Hash = [psobject].Assembly.GetType('System.Management.Automation.CRC32Hash')
+        $computeHash = $crc32Hash.GetMethod('ComputeHash', [System.Reflection.BindingFlags] 'Static, NonPublic', $null, [type[]] @([string]), $null)
+        $appBaseHash = $computeHash.Invoke($null, @([System.IO.Path]::GetDirectoryName([psobject].Assembly.Location)))
+        $profileDataName = "StartupProfileData-NonInteractive-$appBaseHash"
+
         if ($IsWindows) {
-            $profileDataFile = Join-Path $env:LOCALAPPDATA "Microsoft\PowerShell\StartupProfileData-NonInteractive"
+            $profileDataFile = Join-Path $env:LOCALAPPDATA "Microsoft\PowerShell\$profileDataName"
         } else {
-            $profileDataFile = Join-Path ([System.Management.Automation.Platform]::SelectProductNameForDirectory("CACHE")) "StartupProfileData-NonInteractive"
+            $profileDataFile = Join-Path ([System.Management.Automation.Platform]::SelectProductNameForDirectory("CACHE")) $profileDataName
         }
 
         if (Test-Path $profileDataFile) {

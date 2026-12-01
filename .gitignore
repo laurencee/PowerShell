@@ -100,8 +100,8 @@ test/perf/BenchmarkDotNet.Artifacts/
 # Test generated module
 test/tools/Modules/Microsoft.PowerShell.NamedPipeConnection/
 
-# Test generated startup profile
-StartupProfileData-NonInteractive
+# Test generated startup profiles
+StartupProfileData-*
 
 # Ignore logfiles
 logfile/*
