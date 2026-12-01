@@ -1,4 +1,10 @@
 // This is required to roll forward to supported minor.patch versions of the runtime.
 {
-  "rollForwardOnNoCandidateFx": 1
+  "rollForwardOnNoCandidateFx": 1,
+  // Use Windows NLS instead of ICU globalization, as Windows PowerShell does: startup skips loading ICU, and culture data,
+  // formatting, parsing, casing, comparison and sorting follow Windows rules, which differ from ICU for some cultures.
+  // https://learn.microsoft.com/dotnet/core/runtime-config/globalization#nls
+  "configProperties": {
+    "System.Globalization.UseNls": true
+  }
 }
