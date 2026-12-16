@@ -7,6 +7,9 @@ using System.Management.Automation;
 using System.Management.Automation.Configuration;
 using System.Management.Automation.Internal;
 using System.Reflection;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -580,6 +583,44 @@ namespace PSTests.Sequential
 
             Assert.Contains("WARNING:", captured.ToString());
             Assert.Contains("Falling back to default settings", captured.ToString());
+        }
+
+        [SkippableTheory]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [SupportedOSPlatform("windows")]
+        public void UnreadableUserConfigurationWarnsOnlyOutsideAntigravityAgentShells(bool isAntigravityAgent, bool expectWarning)
+        {
+            Skip.IfNot(Platform.IsWindows);
+
+            File.WriteAllText(configFile, "{\"PSModulePath\":\"modules\"}");
+            typeof(PowerShellConfig).GetField("perUserConfigFile", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(config, configFile);
+
+            var fileInfo = new FileInfo(configFile);
+            FileSecurity security = fileInfo.GetAccessControl();
+            var denyRead = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.ReadData, AccessControlType.Deny);
+            security.AddAccessRule(denyRead);
+            fileInfo.SetAccessControl(security);
+
+            bool originalIsAntigravityAgent = Utils.IsAntigravityAgent;
+            using var captured = new StringWriter();
+            TextWriter originalError = Console.Error;
+            try
+            {
+                Utils.IsAntigravityAgent = isAntigravityAgent;
+                Console.SetError(captured);
+                Assert.Null(config.GetModulePath(ConfigScope.CurrentUser));
+            }
+            finally
+            {
+                Console.SetError(originalError);
+                Utils.IsAntigravityAgent = originalIsAntigravityAgent;
+                security.RemoveAccessRule(denyRead);
+                fileInfo.SetAccessControl(security);
+            }
+
+            Assert.Equal(expectWarning, captured.ToString().Contains("WARNING:"));
         }
 
         [Theory]

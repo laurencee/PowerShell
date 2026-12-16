@@ -447,7 +447,10 @@ namespace System.Management.Automation.Configuration
                         // admin-owned and on non-Windows platforms is the only source for security-relevant
                         // policies (ScriptBlockLogging, Transcription, ConsoleSessionConfiguration, etc.).
                         // If we cannot prove the admin's intent we must fail closed.
-                        TryWriteConfigWarning(StringUtil.Format(PSConfigurationStrings.CanNotReadConfigurationFile, fileName, exc.Message));
+                        if (exc is not UnauthorizedAccessException || !Utils.IsAntigravityAgent)
+                        {
+                            TryWriteConfigWarning(StringUtil.Format(PSConfigurationStrings.CanNotReadConfigurationFile, fileName, exc.Message));
+                        }
 
                         configData = emptyConfig;
                     }

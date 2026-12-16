@@ -1663,7 +1663,8 @@ namespace Microsoft.PowerShell
 
                 // NTRAID#Windows Out Of Band Releases-915506-2005/09/09
                 // Removed HandleUnexpectedExceptions infrastructure
-                exitCode = DoRunspaceLoop(cpp.InitialCommand, cpp.SkipProfiles, cpp.Args, cpp.StaMode, cpp.ConfigurationName, cpp.ConfigurationFile);
+                bool skipProfiles = cpp.SkipProfiles || (Utils.IsAntigravityAgent && !IsInteractiveStartup());
+                exitCode = DoRunspaceLoop(cpp.InitialCommand, skipProfiles, cpp.Args, cpp.StaMode, cpp.ConfigurationName, cpp.ConfigurationFile);
             }
             while (false);
 

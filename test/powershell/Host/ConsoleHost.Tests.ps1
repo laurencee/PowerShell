@@ -337,6 +337,42 @@ export $envVarName='$guid'
         }
     }
 
+    Context "Antigravity agent shells" {
+        BeforeAll {
+            $profilePath = Join-Path -Path $PSHOME -ChildPath 'profile.ps1'
+            $backupProfilePath = Join-Path -Path $TestDrive -ChildPath 'profile.ps1.bak'
+            if (Test-Path $profilePath) {
+                Move-Item -Path $profilePath -Destination $backupProfilePath -Force
+            }
+
+            Set-Content -Path $profilePath -Value '$global:PSTestProfileLoaded = $true'
+            $originalAgent = $env:ANTIGRAVITY_AGENT
+        }
+
+        AfterAll {
+            $env:ANTIGRAVITY_AGENT = $originalAgent
+            Remove-Item -Path $profilePath -Force
+            if (Test-Path $backupProfilePath) {
+                Move-Item -Path $backupProfilePath -Destination $profilePath -Force
+            }
+        }
+
+        It "Runs profiles for -Command when ANTIGRAVITY_AGENT is not set" {
+            $env:ANTIGRAVITY_AGENT = $null
+            & $powershell -Command '[bool]$global:PSTestProfileLoaded' | Should -Contain 'True'
+        }
+
+        It "Skips profiles for -Command when ANTIGRAVITY_AGENT is set" {
+            $env:ANTIGRAVITY_AGENT = '1'
+            & $powershell -Command '[bool]$global:PSTestProfileLoaded' | Should -BeExactly 'False'
+        }
+
+        It "Runs profiles for -NoExit when ANTIGRAVITY_AGENT is set" {
+            $env:ANTIGRAVITY_AGENT = '1'
+            'exit' | & $powershell -NoExit -Command '[bool]$global:PSTestProfileLoaded' | Should -Contain 'True'
+        }
+    }
+
     Context "-SettingsFile Commandline switch" {
 
         BeforeAll {

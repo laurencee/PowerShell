@@ -498,6 +498,9 @@ namespace System.Management.Automation
         }
 #endif
 
+        /// <summary>Antigravity runs agent commands without -NoProfile, in a sandbox that cannot read the user's Documents.</summary>
+        internal static bool IsAntigravityAgent { get; set; } = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTIGRAVITY_AGENT"));
+
         internal static string DefaultPowerShellAppBase => GetApplicationBase(DefaultPowerShellShellID);
 
         internal static string GetApplicationBase(string shellId)
