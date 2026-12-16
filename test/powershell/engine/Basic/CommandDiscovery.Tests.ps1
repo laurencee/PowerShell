@@ -252,6 +252,33 @@ Describe "Module command discovery with analysis caches" -Tags 'CI' {
             }
         }.ToString()
         $encodedCommand = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($command))
+
+        function Invoke-DiscoveryProcess([string]$cachePath, [string]$modulePath) {
+            $info = [System.Diagnostics.ProcessStartInfo]::new($executable)
+            $info.UseShellExecute = $false
+            $info.CreateNoWindow = $true
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.Environment['PSModuleAnalysisCachePath'] = $cachePath
+            $info.Environment['PSModulePath'] = $modulePath
+            foreach ($argument in @('-NoProfile', '-NoLogo', '-NonInteractive', '-EncodedCommand', $encodedCommand)) {
+                $info.ArgumentList.Add($argument)
+            }
+
+            $process = [System.Diagnostics.Process]::Start($info)
+            try {
+                $stdout = $process.StandardOutput.ReadToEndAsync()
+                $stderr = $process.StandardError.ReadToEndAsync()
+                $process.WaitForExit()
+
+                $process.ExitCode | Should -Be 0
+                $stderr.GetAwaiter().GetResult() | Should -BeNullOrEmpty
+                $stdout.GetAwaiter().GetResult() | Should -BeNullOrEmpty
+            }
+            finally {
+                $process.Dispose()
+            }
+        }
     }
 
     It "Discovers module commands when the cache is <state>" -TestCases @(
@@ -275,35 +302,32 @@ Describe "Module command discovery with analysis caches" -Tags 'CI' {
         }
 
         $cacheStream = $null
-        $process = $null
         try {
             if ($state -eq 'locked') {
                 $cacheStream = [System.IO.File]::Open($cachePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
             }
 
-            $info = [System.Diagnostics.ProcessStartInfo]::new($executable)
-            $info.UseShellExecute = $false
-            $info.CreateNoWindow = $true
-            $info.RedirectStandardOutput = $true
-            $info.RedirectStandardError = $true
-            $info.Environment['PSModuleAnalysisCachePath'] = $cachePath
-            $info.Environment['PSModulePath'] = $moduleRoot
-            foreach ($argument in @('-NoProfile', '-NoLogo', '-NonInteractive', '-EncodedCommand', $encodedCommand)) {
-                $info.ArgumentList.Add($argument)
-            }
-
-            $process = [System.Diagnostics.Process]::Start($info)
-            $stdout = $process.StandardOutput.ReadToEndAsync()
-            $stderr = $process.StandardError.ReadToEndAsync()
-            $process.WaitForExit()
-
-            $process.ExitCode | Should -Be 0
-            $stderr.GetAwaiter().GetResult() | Should -BeNullOrEmpty
-            $stdout.GetAwaiter().GetResult() | Should -BeNullOrEmpty
+            Invoke-DiscoveryProcess -cachePath $cachePath -modulePath $moduleRoot
         }
         finally {
-            if ($null -ne $process) { $process.Dispose() }
             if ($null -ne $cacheStream) { $cacheStream.Dispose() }
+        }
+    }
+
+    It "Discovers module commands after a script module that cannot be read" {
+        $unreadableRoot = Join-Path $TestDrive 'UnreadableModules'
+        $unreadableDirectory = Join-Path $unreadableRoot 'UnreadableModule'
+        $unreadablePath = Join-Path $unreadableDirectory 'UnreadableModule.psm1'
+        New-Item -ItemType Directory -Path $unreadableDirectory -Force > $null
+        Set-Content -LiteralPath $unreadablePath -Value "function Test-UnreadableModuleCommand { }"
+        $modulePath = $unreadableRoot + [System.IO.Path]::PathSeparator + $moduleRoot
+
+        $moduleStream = [System.IO.File]::Open($unreadablePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        try {
+            Invoke-DiscoveryProcess -cachePath (Join-Path $TestDrive 'cache-unreadable-module') -modulePath $modulePath
+        }
+        finally {
+            $moduleStream.Dispose()
         }
     }
 }

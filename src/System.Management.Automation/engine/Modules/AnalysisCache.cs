@@ -324,7 +324,18 @@ namespace System.Management.Automation
 
         private static ConcurrentDictionary<string, CommandTypes> AnalyzeScriptModule(string modulePath, ExecutionContext context, DateTime lastWriteTime)
         {
-            var scriptAnalysis = ScriptAnalysis.Analyze(modulePath, context);
+            ScriptAnalysis scriptAnalysis;
+            try
+            {
+                scriptAnalysis = ScriptAnalysis.Analyze(modulePath, context);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Callers stop searching remaining modules when analysis throws, so skip an unreadable module like other module types.
+                ModuleIntrinsics.Tracer.WriteLine("Cannot read script module {0}: {1}", modulePath, e.Message);
+                return null;
+            }
+
             if (scriptAnalysis == null)
             {
                 return null;
